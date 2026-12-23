@@ -183,6 +183,7 @@ export function errorHandler(
 /**
  * 为纯文本片段响应附加错误元信息头，供 htmx/fetch 在 responseError 里读取：
  *   - X-Error-Code：数字业务码（与 JSON body 的 code 一致）；
+ *   - X-Error-Message：翻译后的可读文案，使用 UTF-8 百分号编码（HTTP 头值不能直接放中文）；
  *   - X-Error-Key：原始 i18n key（与 JSON body 的 messageKey 一致）。
  * 特别适合 htmx 场景：htmx 默认把响应 body 直接作 DOM 片段，业务层拿不到 JSON body，
  * 但可在 responseError 事件里 getResponseHeader 取到结构化元信息。
@@ -193,16 +194,20 @@ function attachErrorHeaders(
 ): void {
     const { code, message, messageKey } = sendData;
     res.setHeader('X-Error-Code', String(code));
-    // HTTP 头值只允许 latin-1（字节 0-255）：翻译后的 message 可能是中文（非 ASCII），
-    // 直接 setHeader 会抛 ERR_INVALID_CHAR（Invalid character in header content）。这里安全化：
-    // 非 ASCII 一律替换为 '?'，避免整条请求因头非法而连锁 500。
-    res.setHeader('X-Error-Message', toHeaderSafe(message));
+    // HTTP 头值不能直接放中文：直接 setHeader 会抛 ERR_INVALID_CHAR，截断成 '?' 又会丢失文案。
+    // 统一用 UTF-8 百分号编码输出纯 ASCII，客户端读取后再 decodeURIComponent 还原。
+    res.setHeader('X-Error-Message', encodeHeaderMessage(message));
     res.setHeader('X-Error-Key', messageKey);
 }
 
-/** 把可能含非 ASCII（如中文文案）的字符串转成 HTTP 头安全值：超出 latin-1 的字符替换为 '?'。 */
-function toHeaderSafe(value: string): string {
-    return value.replace(/[^\x00-\x7F]/g, '?');
+/** 把错误文案编码为可放入 HTTP 头的纯 ASCII 值（UTF-8 百分号编码）。 */
+function encodeHeaderMessage(value: string): string {
+    // encodeURIComponent 遇到孤立代理项会抛 URIError；先替换为 U+FFFD，避免错误处理本身再抛错。
+    const wellFormed = value.replace(
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+        '\uFFFD'
+    );
+    return encodeURIComponent(wellFormed);
 }
 
 /**

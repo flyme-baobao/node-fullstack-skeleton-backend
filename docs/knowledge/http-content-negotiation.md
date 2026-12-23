@@ -63,6 +63,7 @@ function prefersHtml(req): boolean {
 
 - 浏览器导航 / 刷新中我们直接把翻译好的文案作为**纯文本片段**返回，方便接入页面。
 - htmx 默认把响应 body 当 DOM 片段，无法读 JSON，因此错误信息通过响应头（如 `X-Error-Key`/`X-Error-Code`）透出，供 `responseError` 读取。
+- `X-Error-Message` 含中文等非 ASCII 文案时，响应头中传输的是 `encodeURIComponent` 后的 UTF-8 百分号编码；客户端读取后需 `decodeURIComponent` 还原。
 - fetch / API 调用方拿到 **JSON** + 原始 i18n `messageKey`，自行做本地化或路由判断。
 
 遇到「同样的路径，浏览器和 curl 返回形态不同」时，不必视为 bug——这正是本套 `Accept`/`HX-Request` 内容协商的正常表现。
