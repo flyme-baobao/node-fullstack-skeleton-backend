@@ -67,6 +67,7 @@ services:
       # test: ["CMD", "redis-cli", "-p", "6379", "ping"]
   fullstack-app:
     container_name: dev-fullstack-app
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile
