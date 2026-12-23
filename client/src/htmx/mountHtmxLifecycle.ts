@@ -114,14 +114,24 @@ export function mountHtmxLifecycle(): void {
                 }
             } catch { /* 解析失败走兜底 */ }
         }
-        if (xhr.getResponseHeader('X-Error-Message')) {
-            return xhr.getResponseHeader('X-Error-Message') ?? '';
+        const headerMessage = xhr.getResponseHeader('X-Error-Message');
+        if (headerMessage) {
+            return decodeErrorHeader(headerMessage);
         }
         if (xhr.responseText && !xhr.responseText.includes('<')) {
             const plain = xhr.responseText.trim();
             if (plain) return plain.slice(0, 120);
         }
         return String(xhr.status);
+    }
+
+    /** 还原 X-Error-Message 的 UTF-8 百分号编码；非法编码时保留原值，避免错误处理再次报错。 */
+    function decodeErrorHeader(value: string): string {
+        try {
+            return decodeURIComponent(value);
+        } catch {
+            return value;
+        }
     }
 
     /** 把 XHR 错误标准化成结构化 meta，供 logger.error 使用：status + 可读 message + 错误详情。 */
