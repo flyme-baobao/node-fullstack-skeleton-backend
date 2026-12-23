@@ -79,19 +79,20 @@ await pool.query(batchSql, [BACKFILL_BATCH]); // LIMIT $1 走参数
 优先级（见 [server/src/db/db.config.ts](../server/src/db/db.config.ts) 的 `buildPostgresUrl()`）：
 
 1. `DATABASE_URL` —— 完整连接串（CI / docker-compose 注入形态）；
-2. `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` / `DB_NAME` —— 分量拼装（本地 `.env.development` 形态）；
+2. `DB_USER` / `DB_PASSWORD` / `DB_HOST` / `DB_PORT` / `DB_NAME` —— 分量拼装（本地 `.env.development` / `.env.development.local`，随进程环境生效）；
 3. 都没有 → 启动阶段显式报错，不允许静默回退。
 
-> 注意：本地开发在 `.env.development` 配置即可（`npm run dev` 与 `npm run db:init:dev` 都会读它）；
+> 注意：宿主机开发在 `.env.development` 配置即可（`npm run dev` 与 `npm run db:init:dev` 都会读它）；容器内开发（`LOCAL_DOCKER=1`）读 `.env.development.local`，库/缓存地址用 Docker 服务名；
 > 生产环境一律由 compose/CI 把 `DATABASE_URL` 注入容器进程，不落 `.env` 文件。
 
 ## 三、表结构初始化（原生 SQL DDL）
 
 - 建表 DDL 集中在 [server/src/db/sql/init.sql](../server/src/db/sql/init.sql)，全部使用
   `CREATE TABLE IF NOT EXISTS`（枚举类型用 `DO $$ ... duplicate_object` 兜底），**幂等可重复执行**。
-- 执行：两个命令跑同一个脚本 `scripts/db-init.js`，按环境取连接参数——
-  `npm run db:init:dev`（本地开发：显式 `NODE_ENV=development`，强制读 `.env.development`，与 `npm run dev` 同环境）
-  或 `npm run db:init`（通用：跟随 `NODE_ENV`，非生产自动读 `.env.development`；生产容器内不读文件、直接用注入的 `DATABASE_URL`）。
+- 执行：这些命令跑同一个脚本 `scripts/db-init.js`，按环境取连接参数——
+  `npm run db:init:dev`（宿主机开发：显式 `NODE_ENV=development`，读 `.env.development`）
+  、`npm run db:init:dev:docker`（容器内开发：`NODE_ENV=development` + `LOCAL_DOCKER=1`，读 `.env.development.local`）
+  或 `npm run db:init`（通用：跟随 `NODE_ENV`，非生产读 `.env.development`、有 `LOCAL_DOCKER=1` 则读 `.env.development.local`；生产容器内不读文件、直接用注入的 `DATABASE_URL`）。
 
 `db-init.js` 实际做**两件事**（结构在前、数据在后）：
 
@@ -104,7 +105,7 @@ await pool.query(batchSql, [BACKFILL_BATCH]); // LIMIT $1 走参数
 | 场景 | 时机 | 说明 |
 |------|------|------|
 | 本地首次搭库 | 新建 dev 数据库容器/数据卷后跑一次 | 建出全部表、枚举、索引 |
-| 新同事拉代码 | 起好数据库容器后跑一次 | 配合 `.env.development` 即可跑通 |
+| 新同事拉代码 | 起好数据库容器后跑一次 | 宿主机模式配合 `.env.development`，容器内开发配合 `.env.development.local` |
 | 修改了 init.sql | 改完 DDL 后重跑 | 幂等，只补缺失对象，不动已有数据 |
 | 生产首次部署 | 数据库就绪后、启动新版本服务前 | 在 app 容器内执行一次 |
 | 生产数据卷清空/换库 | 重新执行一次 | 重建全部结构 |

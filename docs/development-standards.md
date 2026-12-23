@@ -282,7 +282,7 @@ app.use(renderPageMiddleware);            // ④ 后挂 res.renderPage
 - `throw new HttpError({ status: 404, code: 40401 })` **必走 `errorHandler`**（业务「资源不存在」）；不会落到 `notFoundHandler`。
 - 只有「没有任何路由匹配」的请求才到 `notFoundHandler`。
 
-**响应形态**：htmx / 浏览器导航（`Accept: text/html`）→ 纯文本片段；其余 API（fetch，`Accept` 非 html）→ `JSON { error }`。客户端由 `client/src/handleError.ts` 在 `beforeSwap` 设 `shouldSwap = true`，把 4xx/5xx 错误体按 `hx-swap` 就地替换 `hx-target`。
+**响应形态**：htmx / 浏览器导航（`Accept: text/html`）→ 纯文本片段；其余 API（fetch，`Accept` 非 html）→ `JSON { error }`。页面正在运行的 htmx 请求由 `client/src/htmx/mountHtmxLifecycle.ts` 在 `beforeSwap` 处理：**只有 422** 设为 `shouldSwap = true`、`isError = false`，把校验错误体按 `hx-swap` 就地写到 `hx-target`；其余 4xx/5xx 不 swap，走 `responseError`，由 `client/src/utils/errorHandle.ts` 展示 toast。
 
 ### 9.3 挂载顺序（`routes.ts` 的 `mountRoutes`）
 
